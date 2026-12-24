@@ -1,0 +1,55 @@
+node_modules/
+public/
+data/*
+!data/.gitkeep
+clouddrive_data/
+config/metadata.json
+# SQLite 配置数据库（含加密后的云凭据）与其 WAL 辅助文件，绝不提交
+config/chat_temp/
+config/*.db
+config/*.db-wal
+config/*.db-shm
+# 恢复点（整库备份前自动生成的快照，同样含凭据密文）
+config/backups/
+# 旧版网页端 OSS 配置：仅作迁移源与回退，同样含密文凭据
+config/runtime.json
+config/runtime.json.*.tmp
+config/.settings.key
+.env
+.env.local
+.env.*
+!.env.example
+.env-*
+docker.env
+*.pem
+*.key
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+*.log
+.DS_Store
+.uploads/
+.tmp/
+coverage/
+web/dist/
+# 生产构建的干净中间产物：npm run build 先写这里，再同步到 public/
+dist/
+# Vite 临时输出目录（构建校验用，见 README「测试与验证」）
+web/.buildcheck/
+# 文档站构建产物（由 scripts/build-docs.mjs 生成，CI 里现算现发，不入库）
+docs-dist/
+# 无头浏览器验证截图（scripts/shot-search.mjs 生成）
+shots/
+# 已移除功能的备份文件
+.trash/
+# Docker 部署前的本地数据快照（由 WorkBuddy 生成，非项目资产）
+.docker-backup-*/
+# WorkBuddy 项目记忆与本地会话数据（非项目源码）
+.workbuddy/
+# 离线部署包（镜像 tar.gz 数百 MB，由 scripts/docker-offline-export.sh 现做现发，不入库）
+release/
+
+# 本地临时候选目录（镜像对比、隔离实例等）
+.tmp-*/

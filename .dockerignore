@@ -1,0 +1,18 @@
+node_modules
+web/node_modules
+public
+data
+clouddrive_data
+.env
+*.log
+.uploads
+# 排除运行配置、数据库、密钥、备份及聊天附件
+config/
+.trash/
+dist/
+release/
+shots/
+docs-dist/
+**/.env*
+**/.clouddrive-trash/
+.git

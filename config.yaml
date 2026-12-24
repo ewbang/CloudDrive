@@ -1,0 +1,117 @@
+# CloudDrive 引导配置 / 默认值
+# 生效优先级：网页设置（SQLite） > 环境变量（.env） > 本文件 > 内置默认值
+# 上传、画廊、预览、安全、分享等全部配置建议在网页「站点设置」中修改，
+# 保存后写入 config/clouddrive.db 并即时热生效；本文件主要保留启动引导项与默认值。
+# 管理员用户名 ADMIN_USERNAME 与 JWT_SECRET / SHARE_SECRET 属于启动引导项，只在 .env 中配置。
+# 初始密码可用 ADMIN_PASSWORD 设置；在网页「账户安全」里重置后会加密写入 SQLite，优先级高于
+# 环境变量且重启后仍生效。生产环境务必设置 NODE_ENV=production（关闭本地测试用的验证码答案回显）。
+# 修改本文件后无需重启：服务会监听文件变更并热重载。
+
+server:
+  port: 5052
+  base_url: "/"
+  cors_origins: []          # 空数组时由 CORS_ORIGIN 环境变量决定
+
+storage:
+  # 挂载点：虚拟路径 -> 存储后端。path "/" 表示根挂载。
+  # 推荐：直接在网页「站点设置 → 云存储 OSS / 云存储 COS / 七牛云 KODO / 又拍云 USS」里填写参数，
+  # 保存后写入 SQLite 并即时生效；移除网页配置后自动回退到这里的设置。
+  # 注意：网盘根路径 / 固定给本地存储。网页里把挂载路径填成 / 会自动改挂到
+  # /oss、/cos、/kodo 或 /uss，这样「本地存储」和云端存储会在侧边栏同时存在，本地文件不会被云端遮住。
+  # 手工混合挂载示例（需先配置 OSS 环境变量，再取消注释）：
+  # - path: "/oss"
+  #   type: oss
+  #   bucket: "my-bucket"
+  #   endpoint: "oss-cn-hangzhou.aliyuncs.com"
+  #   domain: "cdn.example.com"   # 可选：绑定了 Bucket 的自定义域名，留空则用 endpoint
+  #   prefix: ""                  # 可选：根路径，把桶里某个文件夹当作网盘根目录，如 "photos/2024"
+  #
+  # 腾讯云 COS 同理：网页「站点设置 → 云存储 COS」保存后即时生效，
+  # 也可在这里手工声明（凭据建议走 COS_SECRET_ID / COS_SECRET_KEY 环境变量）：
+  # - path: "/cos"
+  #   type: cos
+  #   bucket: "my-bucket-1250000000"
+  #   region: "ap-guangzhou"
+  #   domain: "cdn.example.com"   # 可选：绑定了存储桶的自定义域名
+  #   prefix: ""                  # 可选：根路径，把桶里某个文件夹当作网盘根目录
+  #
+  # 七牛云 KODO / 又拍云 USS 同理，凭据建议走 KODO_* / USS_* 环境变量（本文件随仓库分发）：
+  # - path: "/kodo"
+  #   type: kodo
+  #   bucket: "my-space"
+  #   domain: "cdn.example.com"   # 必填：空间绑定的下载域名，私有空间用它签发直链
+  #   region: "z0"                # 可选：仅用于选择上传加速域名
+  #   publicAccess: false         # 空间设为公开时改 true
+  #   prefix: ""                  # 可选：根路径，把空间里某个文件夹当作网盘根目录
+  #
+  # - path: "/uss"
+  #   type: uss
+  #   service: "my-service"
+  #   domain: ""                  # 可选：公开服务才需要填加速域名
+  #   publicAccess: false         # 私有服务下载由本站代理，直链不会外泄
+  #   prefix: ""                  # 可选：根路径，把服务里某个文件夹当作网盘根目录
+  mounts:
+    - path: "/"
+      type: local
+      root: "./data"
+  follow_symlinks: false
+  list_cache_ttl: 0         # 秒；0 = 不缓存（OSS 可设 30~60 减少 API 调用）
+
+upload:
+  max_concurrent: 3
+  max_file_size: "1GB"
+  chunk_size: "5MB"         # 超过该大小自动走分块断点续传
+  conflict_strategy: "rename"   # rename | overwrite | skip
+
+gallery:
+  columns: auto             # auto 或数字
+  gap: 12
+  thumbnail_size: 200
+  radius: 8
+  show_filename: false
+  fit: cover                # cover | contain
+
+preview:
+  text_max_size: "5MB"
+  thumbnail_size: 320
+  # 在线预览 Word / Excel / PowerPoint，三种引擎可选（office_engine）：
+  #   onlyoffice  — 自建 ONLYOFFICE Document Server，提供完整编辑器界面，可选 JWT 签名
+  #   kkfileview  — 自建 kkFileView，只需一个服务根地址，按 URL 渲染
+  #   microsoft   — 微软 Office 在线预览公开服务，无需部署，但文件地址会提交给微软
+  # 以下项目都可以直接在网页「站点设置 → Office 预览」里修改并即时生效，无需重启。
+  # 默认关闭：开启后文档服务会从本站拉取完整文件字节。若使用公共文档服务（ewbang.com、
+  # 微软在线预览、公网 kkFileView），文件内容就等于交给了第三方；确认可接受后把
+  # only_office_allow_public 设为 true 才会生效。
+  only_office_enabled: false
+  office_engine: "onlyoffice"
+  only_office_url: "https://office.ewbang.com"
+  # kkFileView 服务根地址，形如 http://192.168.1.10:8012（不要带 /onlinePreview）。
+  kk_file_view_url: ""
+  # 使用公共文档服务前必须显式确认，否则即使开启预览也不会生效（不会向第三方发送文件）。
+  only_office_allow_public: false
+  # Document Server 需要从它自己的网络位置回调本站拉取文件：若本站只监听 localhost
+  # 或部署在内网，请把这里填成 Document Server 能访问到的公网地址（如 https://pan.example.com）。
+  # 留空则自动取当前请求的协议与 Host。
+  only_office_public_url: ""
+  # 若 Document Server 启用了 JWT，请在 .env 中设置 ONLYOFFICE_JWT_SECRET。
+  # 不要写在此处：本文件随公开仓库分发，明文密钥等同于公开凭据。
+
+security:
+  hidden_patterns:
+    - '^\.'
+  allow_direct_link_hidden: false
+  allow_direct_link_encrypted: false
+  # SSRF 防护：默认拒绝服务端访问本机/私网/云元数据地址（169.254.169.254 等）。
+  # 只有使用内网 NAS / MinIO 等自建存储时才改成 true，并确认填写的 endpoint 可信。
+  allow_private_endpoints: false
+  require_auth_direct_link: true    # true = 直链也要求登录会话（默认）；关闭后 /d/<路径> 可匿名访问且无法撤销
+  allow_delete_non_empty_dir: true  # true = 删除文件夹时连带删内部内容（界面会显示数量并要求确认）；false = 必须先清空
+  rate_limit_window_ms: 60000
+  rate_limit_max: 600
+  direct_link_rate_max: 120
+  captcha_enabled: true             # 登录图形验证码（一次性，答案只存内存）
+  captcha_after_failures: 0         # 0 = 每次都要求；>0 = 同一 IP 连续失败 N 次后才要求
+
+share:
+  temp_link_ttl: "24h"
+  qr_size: 256

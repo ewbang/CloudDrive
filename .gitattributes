@@ -1,0 +1,9 @@
+# 换行符策略：Windows 上检出时 Git 默认把文本转成 CRLF，而 CRLF 的 shell 脚本
+# 拷到 Linux 后 Shebang 会读成 "#!/bin/sh\r"，直接报 bad interpreter:
+# /bin/sh^M: no such file or directory。镜像构建里对 docker-entrypoint.sh 做了
+# sed 兜底，但用户在宿主机直接执行的导出 / 安装脚本没有这层保护，必须在这里锁死。
+*.sh        text eol=lf
+Dockerfile  text eol=lf
+# Windows 批处理以 GBK 保存（cmd 在中文系统按 936 解析），且必须是 CRLF。
+# 标成 binary 是让 Git 原样存、原样取，杜绝换行或编码转换破坏脚本。
+*.bat       binary

@@ -1,0 +1,58 @@
+# 离线部署专用编排：只加载镜像运行，不在目标机器上构建。
+#
+# 与根目录 docker-compose.yml 的差异只有一个：去掉 build 段并把镜像钉到具体版本。
+# 保留 build 段会让 `docker compose up` 在小内存机器上尝试重新打包前端（vite build
+# 峰值内存约 1GB），2GB 云主机直接 OOM，而这台机器往往还没有外网。
+#
+# 用法：
+#   docker load -i clouddrive-<版本>-amd64.tar.gz
+#   cp .env.example .env && 设置初始管理员密码 ADMIN_PASSWORD
+#   docker compose -f docker-compose.offline.yml up -d
+services:
+  clouddrive:
+    image: clouddrive:${CLOUDRIVE_TAG:-latest}
+    container_name: clouddrive
+    ports:
+      - "${CLOUDRIVE_PORT:-5052}:5052"
+    volumes:
+      # 绑定挂载不继承镜像属主，入口脚本启动前会自动修正再降权，无需手工 chown。
+      # :Z 给 CentOS / RHEL 等 SELinux enforcing 主机用，其它系统会自动忽略。
+      - ./clouddrive_data:/data:Z
+      - ./config:/app/config:Z
+    environment:
+      - NODE_ENV=production
+      - PORT=5052
+      - DB_PATH=/app/config/clouddrive.db
+      - STORAGE_TYPE=local
+      # 反代（Nginx / Caddy / 宝塔）后面必须为 true，否则 HTTPS 下登录会 403。
+      - TRUST_PROXY=${TRUST_PROXY:-true}
+      - ADMIN_USERNAME=${ADMIN_USERNAME:-admin}
+      - ADMIN_PASSWORD=${ADMIN_PASSWORD:-}
+      - ADMIN_PASSWORD_HASH=${ADMIN_PASSWORD_HASH:-}
+      # 留空时自动生成，已有数据库沿用保存的签名密钥。
+      - JWT_SECRET=${JWT_SECRET:-}
+      - SHARE_SECRET=${SHARE_SECRET:-}
+      # ONLYOFFICE 文档服务启用 JWT 时必填：值必须与文档服务端的 JWT_SECRET 完全一致
+      # （不是本站的 JWT_SECRET）。留空表示本站不签名，文档服务开着 JWT 时会报 -20。
+      - ONLYOFFICE_JWT_SECRET=${ONLYOFFICE_JWT_SECRET:-}
+      - OSS_ACCESS_KEY_ID=${OSS_ACCESS_KEY_ID:-}
+      - OSS_ACCESS_KEY_SECRET=${OSS_ACCESS_KEY_SECRET:-}
+      - OSS_ENDPOINT=${OSS_ENDPOINT:-}
+      - OSS_BUCKET=${OSS_BUCKET:-}
+      - OSS_REGION=${OSS_REGION:-}
+      - OSS_DOMAIN=${OSS_DOMAIN:-}
+      - COS_SECRET_ID=${COS_SECRET_ID:-}
+      - COS_SECRET_KEY=${COS_SECRET_KEY:-}
+      - COS_SESSION_TOKEN=${COS_SESSION_TOKEN:-}
+      - COS_BUCKET=${COS_BUCKET:-}
+      - COS_REGION=${COS_REGION:-}
+      - COS_PREFIX=${COS_PREFIX:-}
+      - COS_DOMAIN=${COS_DOMAIN:-}
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 15s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"

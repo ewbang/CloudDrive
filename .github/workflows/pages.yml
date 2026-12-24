@@ -1,0 +1,88 @@
+name: Deploy docs
+
+# 文档站只有 README 一个信息源：README 或截图变了才重建，避免每次提交都跑一遍
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'README.md'
+      - 'docs/**'
+      - 'scripts/build-docs.mjs'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      pages_enabled: ${{ steps.pages.outputs.enabled }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      # marked 只在构建文档时用，不写进运行时依赖，避免给自托管用户多加一个包
+      - name: Install build dependency
+        run: npm install --no-save --no-package-lock marked@12
+
+      - name: Build docs
+        run: node scripts/build-docs.mjs
+
+      # Pages 只对公开仓库或付费账号的私有仓库开放。私有仓库 + 免费账号时，
+      # 直接调 configure-pages 会在建站那一步报 Resource not accessible，
+      # 每次提交都留一条失败记录。这里先探测，可用才走发布，不可用就只产出
+      # 一份可下载的静态站产物——工作流保持绿色，启用 Pages 后自动开始发布。
+      - name: Detect Pages availability
+        id: pages
+        run: |
+          code=$(curl -s -o /dev/null -w "%{http_code}" \
+            -H "Authorization: Bearer ${{ secrets.GITHUB_TOKEN }}" \
+            -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/pages")
+          if [ "$code" = "200" ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+            echo "Pages 已启用，构建后直接发布"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::当前仓库未启用 GitHub Pages（私有仓库需付费账号），本次只保留可下载的静态站产物"
+          fi
+
+      - name: Upload static site as artifact
+        if: steps.pages.outputs.enabled != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: docs-site
+          path: docs-dist
+          retention-days: 30
+
+      - name: Configure Pages
+        if: steps.pages.outputs.enabled == 'true'
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        if: steps.pages.outputs.enabled == 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: docs-dist
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.pages_enabled == 'true'
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
