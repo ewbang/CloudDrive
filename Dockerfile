@@ -1,6 +1,7 @@
 # ---------- Stage 1: 构建前端 ----------
 # 构建阶段只在打包时运行，不接触宿主机内核，用 Alpine 减小拉取体积即可。
 FROM node:22-alpine AS web-builder
+ARG NPM_CONFIG_REPLACE_REGISTRY_HOST
 WORKDIR /app
 # 连 lock 一起拷入并用 npm ci：保证 Linux 上装到的依赖版本与开发机一致，
 # 避免 npm install 按 semver 重新解析出未验证的新版本导致构建/运行期行为漂移。
@@ -19,6 +20,7 @@ RUN cd web && npm run build
 #   RHEL、Rocky、Alma、openSUSE、Arch 等全部在用发行版的 Docker 宿主机。
 # 代价是镜像比 Alpine 版大约 150MB（未压缩），换来的是部署兼容性。
 FROM node:22-slim AS runtime
+ARG NPM_CONFIG_REPLACE_REGISTRY_HOST
 WORKDIR /app
 ENV NODE_ENV=production \
     PORT=5052 \

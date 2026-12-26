@@ -1,0 +1,96 @@
+name: Publish CloudDrive
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docker-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/ewbang/clouddrive
+
+jobs:
+  build:
+    if: github.repository == 'ewbang/CloudDrive' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - name: Build and check health
+        run: |
+          docker build --provenance=false --sbom=false --build-arg NPM_CONFIG_REPLACE_REGISTRY_HOST=always \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" -t clouddrive:latest .
+          docker run -d --name smoke -p 127.0.0.1:5052:5052 clouddrive:latest
+          curl -fsS --retry 12 --retry-connrefused --retry-delay 2 --max-time 5 http://127.0.0.1:5052/health
+          docker rm -fv smoke
+      - name: Push tested image
+        env:
+          TOKEN: ${{ github.token }}
+          ARCH: ${{ matrix.arch }}
+        run: |
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          ref="$IMAGE:build-$GITHUB_RUN_ID-$ARCH"
+          docker tag clouddrive:latest "$ref"
+          docker push "$ref"
+      - if: github.ref_type == 'tag'
+        run: bash scripts/docker-offline-export.sh --skip-build
+      - uses: actions/upload-artifact@v4
+        if: github.ref_type == 'tag'
+        with:
+          name: offline-${{ matrix.arch }}
+          path: release/*-offline.tar
+          if-no-files-found: error
+          retention-days: 3
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - name: Publish multi-platform manifest
+        env:
+          TOKEN: ${{ github.token }}
+        run: |
+          tag=latest
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+            tag="$GITHUB_REF_NAME"
+          fi
+          echo "$TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker buildx imagetools create -t "$IMAGE:$tag" -t "$IMAGE:sha-$GITHUB_SHA" \
+            "$IMAGE:build-$GITHUB_RUN_ID-amd64" "$IMAGE:build-$GITHUB_RUN_ID-arm64"
+          docker buildx imagetools inspect "$IMAGE:$tag"
+      - uses: actions/download-artifact@v5
+        if: github.ref_type == 'tag'
+        with:
+          pattern: offline-*
+          merge-multiple: true
+      - name: Publish offline installers
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum *-offline.tar > SHA256SUMS
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes --title "CloudDrive $GITHUB_REF_NAME" *-offline.tar SHA256SUMS
