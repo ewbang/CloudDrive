@@ -40,7 +40,7 @@ jobs:
             --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
             --label "org.opencontainers.image.revision=$GITHUB_SHA" -t clouddrive:latest .
           docker run -d --name smoke -p 127.0.0.1:5052:5052 clouddrive:latest
-          curl -fsS --retry 12 --retry-connrefused --retry-delay 2 --max-time 5 http://127.0.0.1:5052/health
+          curl -fsS --retry 12 --retry-all-errors --retry-delay 2 --max-time 5 http://127.0.0.1:5052/health
           docker rm -fv smoke
       - name: Push tested image
         env:
