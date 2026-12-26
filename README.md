@@ -12,6 +12,17 @@
 
 已有 `clouddrive:latest` 可以直接跳到第 2 步。否则任选一种方式。
 
+**在线安装（推荐）**。无需下载源码或安装 Node.js。Docker 会根据主机选择 Linux AMD64 或 ARM64 镜像。第二条命令为镜像添加本地名称，方便复用下方启动和升级命令。
+
+```bash
+docker pull ghcr.io/ewbang/clouddrive:latest && \
+docker tag ghcr.io/ewbang/clouddrive:latest clouddrive:latest
+```
+
+`latest` 跟随 main 分支最近一次成功发布。要固定版本，把上面两处 `ghcr.io/ewbang/clouddrive:latest` 中的 `latest` 换成 [Releases](https://github.com/ewbang/CloudDrive/releases) 中的版本标签，保留本地名称不变。
+
+**离线安装**。每次 main 构建成功后，可登录 GitHub 从 [Actions](https://github.com/ewbang/CloudDrive/actions/workflows/docker.yml) 的 Artifacts 下载对应架构的 ZIP，保留 3 天。解压后按[离线部署教程](docs/OFFLINE-DEPLOY.md)安装。正式版可从 [Releases](https://github.com/ewbang/CloudDrive/releases) 下载匹配的 `-offline.tar` 和 `SHA256SUMS`。执行 `uname -m` 查看主机架构，`x86_64` 选 amd64，`aarch64` 选 arm64。用 `sha256sum -c SHA256SUMS --ignore-missing` 校验后按[离线部署教程](docs/OFFLINE-DEPLOY.md)安装，无需再执行第 2 步。
+
 **有离线镜像包**，把镜像文件改名为 `clouddrive.tar.gz`，上传到服务器，在文件所在目录执行：
 
 ```bash
@@ -20,7 +31,7 @@ docker load -i clouddrive.tar.gz
 
 看到 `Loaded image: clouddrive:latest` 即可继续。如果拿到的是包含安装脚本的 `-offline.tar` 整包，请按[离线部署教程](docs/OFFLINE-DEPLOY.md)操作。
 
-**没有镜像包**，可以用 Git 下载源码并构建：
+**自行构建**。如需修改代码，可以用 Git 下载源码并构建：
 
 ```bash
 git clone https://github.com/ewbang/CloudDrive.git
@@ -69,7 +80,7 @@ ssh -N -L 5052:127.0.0.1:5052 用户名@服务器IP
 适用于按上面命令启动、在同一台主机升级的网盘。**请保留旧容器**，下面的命令会用它找回原来的数据卷。
 
 1. 在「站点设置 → 系统管理 → 备份与恢复」点击「立即备份」，将 `.db` 下载到安全位置。**数据库不包含网盘文件**，请另行备份本地文件。
-2. 按首次部署的第 1 步导入新版镜像。如果之前用源码构建，在原来的 `CloudDrive` 目录执行 `git pull --ff-only && docker build -t clouddrive:latest .`。
+2. 在线安装的用户重新执行第 1 步的拉取和标记命令，离线用户导入新版镜像。如果之前用源码构建，在原来的 `CloudDrive` 目录执行 `git pull --ff-only && docker build -t clouddrive:latest .`。
 3. 新镜像准备好后，执行以下命令切换版本。期间网盘会短暂停止服务。
 
 ```bash

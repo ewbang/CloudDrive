@@ -51,10 +51,13 @@ jobs:
           ref="$IMAGE:build-$GITHUB_RUN_ID-$ARCH"
           docker tag clouddrive:latest "$ref"
           docker push "$ref"
-      - if: github.ref_type == 'tag'
-        run: bash scripts/docker-offline-export.sh --skip-build
+      - name: Package and verify offline installer
+        run: |
+          bash scripts/docker-offline-export.sh --skip-build
+          cd release/clouddrive-latest-${{ matrix.arch }}-offline
+          sha256sum -c *.sha256
+          bash -n install.sh
       - uses: actions/upload-artifact@v4
-        if: github.ref_type == 'tag'
         with:
           name: offline-${{ matrix.arch }}
           path: release/*-offline.tar

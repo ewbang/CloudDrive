@@ -112,7 +112,8 @@ await goto(BASE)
 /* ---------- 1. 结构与内容 ---------- */
 check('页面标题包含 CloudDrive', (await js(`document.title`)).includes('CloudDrive'))
 const heads = await js(`[...document.querySelectorAll('.article h2[id], .article h3[id]')].map(h => h.id)`)
-check('正文标题带锚点 id', heads.length >= 20, `实际 ${heads.length} 个`)
+const expectedHeads = (await fs.readFile(new URL('../README.md', import.meta.url), 'utf8')).match(/^#{2,3} +/gm)?.length || 0
+check('正文标题带锚点 id', expectedHeads > 0 && heads.length === expectedHeads && heads.every(Boolean) && new Set(heads).size === expectedHeads, `实际 ${heads.length} 个`)
 const tocLinks = await js(`[...document.querySelectorAll('.side nav a')].map(a => a.dataset.target)`)
 check('侧边目录条目数与标题一致', tocLinks.length === heads.length - 1 || tocLinks.length === heads.length, `目录 ${tocLinks.length} / 标题 ${heads.length}`)
 const brokenAnchors = await js(`[...document.querySelectorAll('.side nav a')].filter(a => !document.getElementById(a.dataset.target)).map(a => a.dataset.target)`)
